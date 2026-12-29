@@ -35,11 +35,15 @@ for (const provider of ["openai-codex", "openai"]) test(`${provider}: shared /fa
   mkdirSync(stateDir, { recursive: true });
   const publish = (data: object) => writeFileSync(join(stateDir, "usage.json"), JSON.stringify({ ...data, owner: "other", claimedAt: Date.now(), updatedAt: Date.now() }));
   publish({ report: { snapshots: [{ limitId: "codex", secondary: { usedPercent: 33 } }] } });
-  try {
+  const load = () => {
+    handlers.clear();
     codexUsage({
       on(name: string, handler: (event: any, ctx: any) => any) { handlers.set(name, [...handlers.get(name) ?? [], handler]); },
       registerCommand(name: string, options: { handler: (args: string, ctx: any) => Promise<void> }) { assert.equal(name, "fast"); commands.push(options.handler); },
     } as never);
+  };
+  try {
+    load();
     assert.equal(commands.length, 0);
     await emit("session_start");
     assert.equal(commands.length, 1);
@@ -53,7 +57,7 @@ for (const provider of ["openai-codex", "openai"]) test(`${provider}: shared /fa
 
     assert.equal(statuses.at(-1), "codex 67% fast");
     assert.equal(notices.length, 0);
-    const request = handlers.get("before_provider_request")![0];
+    let request = handlers.get("before_provider_request")![0];
     assert.deepEqual(request({ payload: { model: model.id } }, ctx), { model: model.id, service_tier: "priority" });
     assert.equal(request({ payload: { model: model.id, service_tier: "flex" } }, ctx), undefined);
     assert.equal(request({ payload: { model: "different" } }, ctx), undefined);
@@ -75,6 +79,22 @@ for (const provider of ["openai-codex", "openai"]) test(`${provider}: shared /fa
     ctx.model = model;
     await emit("model_select", { model });
     assert.equal(statuses.at(-1), "codex 67% fast");
+    await emit("session_shutdown", { reason: "reload" });
+    load();
+    await emit("session_start", { reason: "reload" });
+    assert.equal(commands.length, 2);
+    request = handlers.get("before_provider_request")![0];
+    assert.equal(statuses.at(-1), "codex 67% fast");
+    assert.deepEqual(request({ payload: { model: model.id } }, ctx), { model: model.id, service_tier: "priority" });
+    for (const selected of [sibling, other]) {
+      ctx.model = selected;
+      await emit("model_select", { model: selected });
+      assert.equal(statuses.at(-1), "codex 67%");
+      assert.equal(request({ payload: { model: selected.id } }, ctx), undefined);
+    }
+    ctx.model = model;
+    await emit("model_select", { model });
+    assert.equal(statuses.at(-1), "codex 67% fast");
     for (const [data, expected] of [
       [{ error: "unavailable", unavailable: true }, "codex n/a fast"],
       [{ error: "network failure" }, "codex error fast"],
@@ -90,20 +110,22 @@ for (const provider of ["openai-codex", "openai"]) test(`${provider}: shared /fa
     publish({});
     await emit("model_select", { model });
     assert.match(statuses.at(-1)!, / fast$/); // Loading also passes through the one terminal boundary.
-    await command("", ctx);
+    await commands[1]("", ctx);
     await new Promise(resolve => setTimeout(resolve, 180));
 
     assert.doesNotMatch(statuses.at(-1)!, / fast$/);
     assert.equal(request({ payload: { model: model.id } }, ctx), undefined);
     assert.equal(existsSync(join(dir, "models.json")), false);
     assert.equal(fetches, 0);
-    await emit("session_shutdown");
+    await commands[1]("", ctx);
+    await emit("session_shutdown", { reason: "new" });
     for (const selected of [model, sibling]) {
       await command("", { ...ctx, model: selected });
       assert.equal(notices.at(-1), "Fast mode is not supported for the current provider");
     }
-    await emit("session_start");
-    assert.equal(commands.length, 2);
+    await emit("session_start", { reason: "new" });
+    assert.equal(commands.length, 3);
+    assert.doesNotMatch(statuses.at(-1)!, / fast$/);
     assert.equal(request({ payload: { model: model.id } }, { ...ctx, model }), undefined);
   } finally {
     await emit("session_shutdown");

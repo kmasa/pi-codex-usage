@@ -3,8 +3,14 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isOpenAICodexModel } from "./usage.ts";
 
 type FastModel = Pick<NonNullable<ExtensionContext["model"]>, "provider" | "id">;
+
+// Pi recreates extensions on /reload but keeps the same session manager.
+const reloadKey = Symbol.for("@llblab/pi-codex-usage/fast-reload/v1");
+const globals = globalThis as typeof globalThis & { [reloadKey]?: WeakMap<object, Set<string>> };
+const pending = globals[reloadKey] ??= new WeakMap<object, Set<string>>();
+
 export function createFastState() {
-  const enabled = new Set<string>();
+  let enabled = new Set<string>();
   const key = (model: FastModel) => JSON.stringify([model.provider, model.id]);
   return {
     isEnabled: (model: FastModel) => enabled.has(key(model)),
@@ -13,7 +19,13 @@ export function createFastState() {
       if (enabled.has(id)) { enabled.delete(id); return false; }
       enabled.add(id); return true;
     },
-    reset: () => enabled.clear(),
+    start(session: object, reload: boolean) {
+      enabled = (reload && pending.get(session)) || new Set<string>();
+      pending.delete(session);
+    },
+    saveForReload(session: object) {
+      pending.set(session, enabled);
+    },
   };
 }
 

@@ -8,8 +8,8 @@ import { OPENAI_USAGE_PROVIDERS } from "./usage.ts";
 export default function codexUsage(pi: ExtensionAPI) {
   const fast = createFastState();
   let releaseFast: Array<() => void> = [];
-  pi.on("session_start", (_event, ctx) => {
-    fast.reset();
+  pi.on("session_start", (event, ctx) => {
+    fast.start(ctx.sessionManager, event.reason === "reload");
     for (const provider of OPENAI_USAGE_PROVIDERS) {
       releaseFast.push(registerFastProvider(pi, ctx, {
         provider,
@@ -20,7 +20,11 @@ export default function codexUsage(pi: ExtensionAPI) {
       }));
     }
   });
-  pi.on("session_shutdown", () => { releaseFast.forEach((release) => release()); releaseFast = []; });
+  pi.on("session_shutdown", (event, ctx) => {
+    if (event.reason === "reload") fast.saveForReload(ctx.sessionManager);
+    releaseFast.forEach((release) => release());
+    releaseFast = [];
+  });
   const status = createCodexUsageStatus(pi, fast.isEnabled);
   pi.on("before_provider_request", (event, ctx) => {
     const model = ctx.model;

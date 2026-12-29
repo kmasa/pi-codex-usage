@@ -59,7 +59,7 @@ For explicitly local library experiments, a temporary folder link reads the libr
 
 ## Fast mode
 
-`/fast` toggles Fast for the current OpenAI or OpenAI Codex model, including `openai/gpt-6.1-terra`. State is kept in memory per provider and model and starts OFF on every session, restart, or reload. This fork does not read or write Fast preferences in `models.json`. Existing explicitly configured service tiers are not overridden.
+`/fast` toggles Fast for the current OpenAI or OpenAI Codex model, including `openai/gpt-6.1-terra`. State is kept in memory per provider and model and survives `/reload` within the same session. Fast starts OFF on startup, new sessions, resume, and fork. This fork does not read or write Fast preferences in `models.json`. Existing explicitly configured service tiers are not overridden.
 
 When this and Claude Usage are loaded, their shared library registers **one** `/fast`, in either load order, even with separate physical dependency copies. A session-scoped WeakMap avoids cross-session dispatch; shutdown releases registrations for reload (Pi retains the session manager). Unrelated providers receive a concise unsupported-provider message. Invalid arguments show `Usage: /fast`; success is silent.
 

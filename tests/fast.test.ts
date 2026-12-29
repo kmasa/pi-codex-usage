@@ -10,8 +10,27 @@ test("Fast is session-only and isolated by model and provider", () => {
   assert.equal(fast.toggle(model), true);
   assert.equal(fast.isEnabled(other), false);
   assert.equal(createFastState().isEnabled(model), false);
-  fast.reset();
+  fast.start({}, false);
   assert.equal(fast.isEnabled(model), false);
+});
+
+test("only a matching reload consumes a Fast handoff", () => {
+  const session = {};
+  const model = { provider: "openai", id: "gpt-6" };
+  const old = createFastState();
+  old.toggle(model);
+  old.saveForReload(session);
+  const fresh = createFastState();
+  fresh.start({}, true);
+  assert.equal(fresh.isEnabled(model), false);
+  fresh.start(session, true);
+  assert.equal(fresh.isEnabled(model), true);
+  fresh.start(session, true);
+  assert.equal(fresh.isEnabled(model), false);
+  old.saveForReload(session);
+  fresh.start(session, false);
+  fresh.start(session, true);
+  assert.equal(fresh.isEnabled(model), false);
 });
 
 test("OpenAI provider eligibility and request decoration", () => {
