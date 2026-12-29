@@ -55,6 +55,8 @@ npm ci
 npm run validate
 ```
 
+Check `pi list` before testing `/reload`: a Git install loads its own checkout, not your development tree. Compare `git rev-parse --short HEAD` in both directories; the package versions may be identical. To test only this checkout, run `pi -ne -e "$PWD/index.ts"` here, toggle `/fast`, then `/reload` twice. The `fast` suffix should stay on until `/new`.
+
 For explicitly local library experiments, a temporary folder link reads the library's built `dist/`, not TypeScript source directly. Rebuild after source edits and restore the registry dependency/lock before publishing; see [Backlog](./BACKLOG.md).
 
 ## Fast mode

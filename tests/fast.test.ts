@@ -14,13 +14,15 @@ test("Fast is session-only and isolated by model and provider", () => {
   assert.equal(fast.isEnabled(model), false);
 });
 
-test("only a matching reload consumes a Fast handoff", () => {
+test("only a matching reload consumes a Fast handoff across module loads", async () => {
   const session = {};
   const model = { provider: "openai", id: "gpt-6" };
   const old = createFastState();
   old.toggle(model);
   old.saveForReload(session);
-  const fresh = createFastState();
+  const reloaded: typeof import("../lib/fast.ts") = await import(new URL("../lib/fast.ts?reload", import.meta.url).href);
+  assert.notEqual(reloaded.createFastState, createFastState);
+  const fresh = reloaded.createFastState();
   fresh.start({}, true);
   assert.equal(fresh.isEnabled(model), false);
   fresh.start(session, true);
